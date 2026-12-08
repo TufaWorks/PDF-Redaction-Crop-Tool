@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Create a fresh image-only PDF containing only retained page regions."""
+import argparse, math, re, os, tempfile
+from pathlib import Path
+import fitz
+
+def amount(s, extent):
+    m = re.fullmatch(r'(\d+(?:\.\d+)?|\.\d+)(in|cm|mm|pt|%)', s.strip().lower())
+    if not m: raise ValueError(f'Invalid measurement: {s}')
+    n, unit = float(m[1]), m[2]
+    return n * {'in':72, 'cm':72/2.54, 'mm':72/25.4, 'pt':1, '%':extent/100}[unit]
+
+def pages(spec, n):
+    result = set()
+    for part in spec.lower().split(','):
+        part = part.strip()
+        if part == 'all': result.update(range(1,n+1))
+        elif part in ('odd','even'): result.update(range(1 if part=='odd' else 2,n+1,2))
+        else:
+            m = re.fullmatch(r'(\d+)(?:-(\d+))?',part)
+            if not m: raise ValueError(f'Invalid page selector: {part}')
+            a,b = int(m[1]),int(m[2] or m[1])
+            if not 1 <= a <= b <= n: raise ValueError(f'Page range outside 1-{n}: {part}')
+            result.update(range(a,b+1))
+    return result
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('input',type=Path); p.add_argument('output',type=Path)
+    for side in ('top','bottom','left','right'): p.add_argument('--'+side,default='0pt')
+    p.add_argument('--keep',default='all'); p.add_argument('--omit',action='append',default=[])
+    p.add_argument('--dpi',type=int,default=300); p.add_argument('--force',action='store_true')
+    a=p.parse_args(); tmp=None
+    try:
+        if not 36 <= a.dpi <= 1200: raise ValueError('DPI must be between 36 and 1200')
+        if a.input.resolve()==a.output.resolve() or (a.output.exists() and os.path.samefile(a.input,a.output)): raise ValueError('Input and output must be different files')
+        if a.output.exists() and not a.force: raise ValueError('Output exists; use --force to replace it')
+        with fitz.open(a.input) as src, fitz.open() as out:
+            if not src.is_pdf or src.needs_pass: raise ValueError('Input must be an unlocked PDF')
+            selected=pages(a.keep,len(src))
+            for spec in a.omit: selected-=pages(spec,len(src))
+            if not selected: raise ValueError('No pages retained')
+            scale=a.dpi/72
+            for i in sorted(selected):
+                page=src[i-1]; r=page.rect
+                # Round inward to whole device pixels so no boundary pixel extends outside the retained area.
+                x0=math.ceil((r.x0+amount(a.left,r.width))*scale)
+                y0=math.ceil((r.y0+amount(a.top,r.height))*scale)
+                x1=math.floor((r.x1-amount(a.right,r.width))*scale)
+                y1=math.floor((r.y1-amount(a.bottom,r.height))*scale)
+                if x1<=x0 or y1<=y0: raise ValueError(f'Crop leaves no content on page {i}')
+                # Render, then copy only the selected pixel rectangle into a fresh image.
+                clip=fitz.Rect(x0/scale,y0/scale,x1/scale,y1/scale)
+                pix=page.get_pixmap(matrix=fitz.Matrix(scale,scale),clip=clip,colorspace=fitz.csRGB,alpha=False,annots=True)
+                if not fitz.IRect(pix.irect).contains(fitz.IRect(x0,y0,x1,y1)): raise ValueError(f'Render bounds mismatch on page {i}')
+                cropped=fitz.Pixmap(fitz.csRGB,fitz.IRect(x0,y0,x1,y1),False)
+                cropped.copy(pix,fitz.IRect(x0,y0,x1,y1))
+                dst=out.new_page(width=(x1-x0)/scale,height=(y1-y0)/scale)
+                dst.insert_image(dst.rect,stream=cropped.tobytes('png'))
+            fd,tmp=tempfile.mkstemp(suffix='.pdf',dir=a.output.parent); os.close(fd)
+            out.save(tmp,garbage=4,deflate=True)
+        if a.force: os.replace(tmp,a.output)
+        else: os.link(tmp,a.output); os.unlink(tmp)
+        tmp=None
+        print(f'Wrote {len(selected)} pages to {a.output}')
+    except (ValueError,OSError,RuntimeError) as e: p.exit(1,f'Error: {e}\n')
+    finally:
+        if tmp and os.path.exists(tmp): os.unlink(tmp)
+if __name__=='__main__': main()
