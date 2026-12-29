@@ -1,20 +1,17 @@
-name: Build and deploy PWA
+name: Build and bundle PWA for GitHub Pages
 on:
   push:
     branches: [main]
   workflow_dispatch:
 concurrency:
-  group: pages
+  group: pages-bundle
   cancel-in-progress: true
 permissions:
-  contents: read
-  pages: write
-  id-token: write
+  contents: write
 jobs:
-  build:
+  bundle:
     runs-on: ubuntu-latest
     steps:
-      # A normal clone negotiates the repository's SHA-256 object format.
       - name: Clone exact source
         run: |
           git clone --single-branch --branch main --depth=1 --no-tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" .
@@ -23,35 +20,25 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --ignore-scripts
-      - run: node --check app.js && node --check sw-template.js && npm run build
-      - uses: actions/configure-pages@v5
-        with:
-          enablement: true
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - uses: actions/deploy-pages@v4
-        id: deployment
-  tag:
-    needs: deploy
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Create V4.0 lightweight release tag if absent
+      - run: node --check app.js && node --check bootstrap.js && node --check sw-template.js && npm run build
+      - name: Bundle static application at repository root
+        run: |
+          rm -rf vendor
+          cp -a dist/vendor .
+          cp dist/sw.js dist/assets.json .
+          touch .nojekyll
+          git add vendor sw.js assets.json .nojekyll
+      - name: Commit generated assets without rewriting history
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          existing="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v4.0" --jq .object.sha 2>/dev/null || true)"
-          if [ -n "$existing" ]; then
-            echo "V4.0 is already tagged; not moving it."
-          else
-            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref=refs/tags/v4.0 -f sha="$GITHUB_SHA"
+          if git diff --cached --quiet; then
+            echo "Static assets already match the build."
+            exit 0
           fi
+          git config user.name ccheng
+          git config user.email 476255+ccheng@users.noreply.github.com
+          git commit -m "V4.0: Bundle pinned offline PDF libraries for classic Pages deployment"
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          GIT_AUTH_HEADER="AUTHORIZATION: basic $auth" git --config-env=http.extraheader=GIT_AUTH_HEADER push origin HEAD:main

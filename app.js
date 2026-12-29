@@ -163,6 +163,11 @@ $('run').onclick=async()=>{
   finally{busy=false;$('progress').hidden=true;refresh();}
 };
 if('serviceWorker'in navigator){
-  navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{$('offline').textContent='Offline ready';}).catch(()=>{$('offline').textContent='Offline setup failed';});
+  const timer=setTimeout(()=>{$('offline').textContent='Offline setup pending — online use available';},30000);
+  navigator.serviceWorker.register('./sw.js').then(reg=>{
+    const observe=worker=>{if(worker)worker.addEventListener('statechange',()=>{if(worker.state==='redundant'&&!reg.active){clearTimeout(timer);$('offline').textContent='Offline setup failed — online use available';}});};
+    observe(reg.installing);reg.addEventListener('updatefound',()=>observe(reg.installing));
+    return navigator.serviceWorker.ready;
+  }).then(()=>{clearTimeout(timer);$('offline').textContent='Offline ready';}).catch(()=>{clearTimeout(timer);$('offline').textContent='Offline setup failed — online use available';});
 }else $('offline').textContent='Offline installation unavailable';
 refresh();status('Choose a PDF');

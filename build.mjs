@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 const root = 'dist';
 fs.rmSync(root,{recursive:true,force:true});
 fs.mkdirSync(root+'/vendor',{recursive:true});
-for(const f of ['index.html','style.css','app.js','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png']) fs.copyFileSync(f,root+'/'+f);
+for(const f of ['index.html','style.css','app.js','bootstrap.js','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png']) fs.copyFileSync(f,root+'/'+f);
 for(const f of ['pdf.mjs','pdf.worker.mjs']) fs.copyFileSync('node_modules/pdfjs-dist/legacy/build/'+f,root+'/vendor/'+f);
 fs.copyFileSync('node_modules/pdf-lib/dist/pdf-lib.esm.js',root+'/vendor/pdf-lib.esm.js');
 for(const d of ['cmaps','standard_fonts','wasm']) if(fs.existsSync('node_modules/pdfjs-dist/'+d)) fs.cpSync('node_modules/pdfjs-dist/'+d,root+'/vendor/'+d,{recursive:true});
