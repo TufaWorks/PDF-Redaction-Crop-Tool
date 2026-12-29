@@ -49,7 +49,7 @@ function selection(spec,n,empty){
       for(let i=1;i<=n;i++)if(t==='all'||i%2===(t==='odd'?1:0))a.add(i);
       continue;
     }
-    const m=/^(\d+)(?:-(\d+))?$/.exec(t);
+    const m=/^(\d+)(?:\s*-\s*(\d+))?$/.exec(t);
     if(!m)throw Error('Invalid page selector: '+t);
     const x=Number(m[1]),y=Number(m[2]||m[1]);
     if(x<1||y<x||y>n)throw Error('Page range outside document: '+t);

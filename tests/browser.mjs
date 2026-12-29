@@ -11,6 +11,19 @@ try{
  await tab.waitForFunction(()=>document.querySelector('#offline').textContent==='Offline ready',{},{timeout:60000});
  await tab.locator('#file').setInputFiles('tests/fixture.pdf');
  await tab.waitForFunction(()=>document.querySelector('#status').textContent==='Ready');
+ await tab.locator('#keep').fill('3 - 4, 1, 1');
+ await tab.waitForFunction(()=>document.querySelector('#selection').textContent==='3 of 4 pages retained');
+ await tab.locator('#omit').fill('4');
+ await tab.waitForFunction(()=>document.querySelector('#selection').textContent==='2 of 4 pages retained');
+ await tab.locator('#dpi').fill('144');
+ await tab.waitForFunction(()=>document.querySelector('#status').textContent==='Ready');
+ await tab.locator('#run').click();
+ await tab.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Completed'),{},{timeout:60000});
+ const [custom]=await Promise.all([tab.waitForEvent('download'),tab.locator('#download').click()]);
+ await custom.saveAs('tests/custom-output.pdf');
+ await tab.locator('#keep').fill('4-2');
+ assert.equal(await tab.locator('#run').isDisabled(),true);
+ await tab.locator('#keep').fill('all');
  await tab.locator('#omit').fill('even');
  await tab.waitForFunction(()=>document.querySelector('#selection').textContent==='2 of 4 pages retained');
  await tab.locator('#dpi').fill('144');
@@ -51,5 +64,5 @@ try{
  await tab.locator('#run').click();
  await tab.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Completed'),{},{timeout:60000});
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
- console.log('PASS: preview, even-page omission, file download, invalid crop & selector, clear, drag/drop, cancellation, mobile layout, offline reload and export; no page errors or external requests.');
+ console.log('PASS: preview, custom ranges and duplicates, invalid descending range, even-page omission, file download, invalid crop & selector, clear, drag/drop, cancellation, mobile layout, offline reload and export; no page errors or external requests.');
 }catch(e){console.error('status:',await tab.locator('#status').textContent());throw e;}finally{await browser.close();}
