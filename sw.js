@@ -1,4 +1,4 @@
-const CACHE='pdfredact-v4-23411ad0ba62e496';
+const CACHE='pdfredact-v4-e703268ba1aca051';
 const scope=self.registration.scope;
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const response=await fetch(new URL('assets.json',scope),{cache:'no-store'});
