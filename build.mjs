@@ -18,3 +18,18 @@ for(const f of files) hash.update(fs.readFileSync(f));
 const sw=root+'/sw.js';
 fs.writeFileSync(sw,fs.readFileSync(sw,'utf8').replace('__BUILD_HASH__',hash.digest('hex').slice(0,16)));
 fs.writeFileSync(root+'/assets.json',JSON.stringify(['./',...files.map(f=>'./'+f.slice(root.length+1)),'./assets.json']));
+
+/* Ship the same immutable assets in one binary archive for reliable first-time offline caching. */
+const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.png':'image/png','.wasm':'application/wasm','.ttf':'font/ttf','.pfb':'application/octet-stream'};
+const assets=JSON.parse(fs.readFileSync(root+'/assets.json','utf8'));
+let offset=0;
+const chunks=[],entries=[];
+for(const url of assets){
+  const f=url==='./'?root+'/index.html':root+'/'+url.slice(2);
+  const bytes=fs.readFileSync(f);
+  entries.push({url,offset,length:bytes.length,type:mime[path.extname(f)]||'application/octet-stream'});
+  chunks.push(bytes);offset+=bytes.length;
+}
+const header=Buffer.from(JSON.stringify(entries),'utf8'),prefix=Buffer.alloc(4);
+prefix.writeUInt32LE(header.length);
+fs.writeFileSync(root+'/offline.bundle',Buffer.concat([prefix,header,...chunks]));

@@ -25,9 +25,9 @@ jobs:
         run: |
           rm -rf vendor
           cp -a dist/vendor .
-          cp dist/sw.js dist/assets.json .
+          cp dist/sw.js dist/assets.json dist/offline.bundle .
           touch .nojekyll
-          git add vendor sw.js assets.json .nojekyll
+          git add vendor sw.js assets.json offline.bundle .nojekyll
       - name: Commit generated assets without rewriting history
         env:
           GH_TOKEN: ${{ github.token }}
